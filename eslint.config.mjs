@@ -1,3 +1,7 @@
+// Configuração do ESLint (padrão do create-next-app): regras de Core Web
+// Vitals + TypeScript do eslint-config-next. Só ajustamos os ignores pra
+// manter os defaults explícitos (nada de código-fonte do projeto é
+// ignorado, só as pastas geradas por build e o arquivo de tipos do Next).
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";

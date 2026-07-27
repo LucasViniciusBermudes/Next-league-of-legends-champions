@@ -1,65 +1,112 @@
-import Image from "next/image";
+// ----------------------------------------------------------------
+// Home do site: lista TODOS os campeões (com busca/filtro) e, se
+// houver, a rotação gratuita da semana no topo.
+//
+// Filosofia importante: esta página NUNCA fala direto com a Riot.
+// Tudo (campeões, classes, dicas, rotas, rotação, versão da Data
+// Dragon) já foi gravado no Supabase de antemão — pelos scripts
+// scripts/seed.ts e scripts/seed-tips.ts (rodados manualmente) e
+// pela rota app/api/sync (rodada por cron). Isso é o que permite a
+// home carregar rápido e nunca quebrar por causa de uma Riot key
+// expirada: se o sync falhar, ela só mostra os dados da última vez
+// que deu certo.
+// ----------------------------------------------------------------
 
-export default function Home() {
+import { createClient } from '@supabase/supabase-js'
+import ChampionGrid from './ChampionGrid'
+import RotationRow from './RotationRow'
+
+const supabase = createClient(
+  process.env.SUPABASE_URL!,
+  process.env.SUPABASE_SERVICE_ROLE_KEY!
+)
+
+export default async function Home() {
+  // As 3 consultas não dependem uma da outra, então rodam em paralelo.
+  const [{ data: championsRaw }, { data: versionRow }, { data: rotationRow }] =
+    await Promise.all([
+      supabase
+        .from('champions')
+        .select(
+          'name, slug, riot_id, difficulty, champion_classes(class), tips(tip), champion_roles(role, position)'
+        )
+        .order('name'),
+      supabase
+        .from('app_state')
+        .select('value')
+        .eq('key', 'ddragon_version')
+        .maybeSingle(),
+      supabase
+        .from('rotations')
+        .select('free, fetched_at')
+        .eq('id', 1)
+        .maybeSingle(),
+    ])
+
+  // Fallback: se o sync nunca rodou, busca a versão direto da Data Dragon
+  // (é só um JSON pequeno, sem API key).
+  let version = versionRow?.value
+  if (!version) {
+    const versionsRes = await fetch(
+      'https://ddragon.leagueoflegends.com/api/versions.json',
+      { next: { revalidate: 3600 } }
+    )
+    const versions = await versionsRes.json()
+    version = versions[0]
+  }
+
+  // Achata os relacionamentos (champion_classes/tips/champion_roles vêm
+  // como arrays por causa do join) num formato mais simples pros
+  // componentes de tela consumirem.
+  const champions = (championsRaw ?? []).map((c) => ({
+    name: c.name,
+    slug: c.slug,
+    riot_id: c.riot_id,
+    difficulty: c.difficulty,
+    classes: (c.champion_classes ?? []).map(
+      (cc: { class: string }) => cc.class
+    ),
+    tip: (c.tips as { tip: string }[] | null)?.[0]?.tip ?? null,
+    roles: ((c.champion_roles ?? []) as { role: string; position: number }[])
+      .sort((a, b) => a.position - b.position)
+      .map((r) => r.role),
+  }))
+
+  // A rotação (tabela `rotations`) só guarda o riot_id de cada campeão
+  // free — esse mapa resolve riot_id -> {name, slug} pra exibir e linkar.
+  const championByRiotId = new Map(
+    champions.map((c) => [c.riot_id, { name: c.name, slug: c.slug }])
+  )
+
+  const rotationFree: string[] = (rotationRow?.free as string[]) ?? []
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
-  );
+    <main className="flex flex-col gap-8 p-4">
+      {/* Só renderiza a seção se o sync já rodou alguma vez com sucesso */}
+      {rotationFree.length > 0 && (
+        <section>
+          <h2 className="text-lg font-semibold mb-2">
+            Rotação gratuita da semana
+          </h2>
+          <RotationRow
+            items={rotationFree.map((riotId) => {
+              const champ = championByRiotId.get(riotId)
+              return {
+                riotId,
+                name: champ?.name ?? riotId,
+                slug: champ?.slug ?? riotId,
+              }
+            })}
+            version={version}
+            fetchedAt={rotationRow?.fetched_at}
+          />
+        </section>
+      )}
+
+      <section>
+        <h2 className="text-lg font-semibold mb-2">Todos os campeões</h2>
+        <ChampionGrid champions={champions} version={version} />
+      </section>
+    </main>
+  )
 }
