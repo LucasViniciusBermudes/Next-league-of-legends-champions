@@ -1,5 +1,7 @@
 # LoL Champions
 
+🔗 **Demo:** [next-league-of-legends-champions.vercel.app](https://next-league-of-legends-champions.vercel.app/)
+
 Galeria de campeões de League of Legends com busca de invocador, feita em [Next.js](https://nextjs.org) (App Router) + [Supabase](https://supabase.com), usando a [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) e a [Riot Games API](https://developer.riotgames.com/) como fonte de dados.
 
 ## O que o app faz
@@ -28,13 +30,13 @@ Abre [http://localhost:3000](http://localhost:3000).
 
 ### Variáveis de ambiente (`.env.local`)
 
-| Variável                    | Obrigatória         | Descrição                                                                                                                                                                             |
-| --------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SUPABASE_URL`              | sim                 | URL do projeto Supabase                                                                                                                                                               |
-| `SUPABASE_SERVICE_ROLE_KEY` | sim                 | Chave `service_role` — usada só no servidor, nunca exposta ao navegador. Ignora RLS.                                                                                                  |
-| `RIOT_API_KEY`              | sim                 | Chave da [Riot Developer Portal](https://developer.riotgames.com/). Chave de desenvolvimento expira em 24h; para produção sem manutenção manual, vale pedir uma **Personal API Key**. |
-| `RIOT_PLATFORM`             | não (default `br1`) | Plataforma da Riot (`br1`, `na1`, `euw1`, etc).                                                                                                                                       |
-| `CRON_SECRET`               | não                 | Protege a rota `/api/sync` contra chamadas externas. Em produção na Vercel, ela mesma injeta esse header ao disparar o cron — só precisa criar a variável, sem código extra.          |
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `SUPABASE_URL` | sim | URL do projeto Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | sim | Chave `service_role` — usada só no servidor, nunca exposta ao navegador. Ignora RLS. |
+| `RIOT_API_KEY` | sim | Chave da [Riot Developer Portal](https://developer.riotgames.com/). Chave de desenvolvimento expira em 24h; para produção sem manutenção manual, vale pedir uma **Personal API Key**. |
+| `RIOT_PLATFORM` | não (default `br1`) | Plataforma da Riot (`br1`, `na1`, `euw1`, etc). |
+| `CRON_SECRET` | não | Protege a rota `/api/sync` contra chamadas externas. Em produção na Vercel, ela mesma injeta esse header ao disparar o cron — só precisa criar a variável, sem código extra. |
 
 > **Nenhuma dessas variáveis chega ao navegador de quem visita o site.** Todas são lidas só em Server Components (`page.tsx`) e nas rotas de API (`app/api/*`), que rodam no servidor da Vercel — nunca em componentes `'use client'`. O projeto também não usa nenhuma variável com o prefixo `NEXT_PUBLIC_` (essas sim ficariam embutidas no JS enviado ao navegador). Por isso: quem visita o site em produção não precisa de nenhum `.env` próprio — as variáveis configuradas uma vez no dashboard da Vercel bastam pra todo mundo.
 
@@ -42,13 +44,13 @@ Abre [http://localhost:3000](http://localhost:3000).
 
 O app é desenhado pra **nunca depender da Riot API em tempo real pra navegação comum** — só a busca de invocador é ao vivo. Todo o resto é populado no Supabase de antemão e a home/página de campeão só leem o banco.
 
-| Dado                                                            | Fonte                                                                     | Quando é buscado                                                                    | Precisa de key?            |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | -------------------------- |
-| Lista de campeões, classes, habilidades                         | Data Dragon                                                               | Uma vez, via `scripts/seed.ts` (rodar manualmente a cada patch novo de campeão)     | Não                        |
-| Dica prática + rotas                                            | `scripts/tips.md` (conteúdo próprio)                                      | Uma vez por edição, via `scripts/seed-tips.ts`                                      | Não                        |
-| Rotação gratuita da semana + versão da Data Dragon              | Riot API (`champion-rotations`) + Data Dragon                             | Periodicamente, via `GET /api/sync` (cron diário na Vercel)                         | Sim, só no momento do sync |
-| Lore, título, habilidades, skins, playstyle (página do campeão) | Data Dragon + Community Dragon                                            | A cada visita à página do campeão, com `revalidate: 86400` (cache de 1 dia do Next) | Não                        |
-| Perfil, maestria e partidas do invocador                        | Riot API (`account-v1`, `summoner-v4`, `champion-mastery-v4`, `match-v5`) | Ao vivo, a cada busca (`GET /api/summoner`)                                         | Sim, sempre                |
+| Dado | Fonte | Quando é buscado | Precisa de key? |
+|---|---|---|---|
+| Lista de campeões, classes, habilidades | Data Dragon | Uma vez, via `scripts/seed.ts` (rodar manualmente a cada patch novo de campeão) | Não |
+| Dica prática + rotas | `scripts/tips.md` (conteúdo próprio) | Uma vez por edição, via `scripts/seed-tips.ts` | Não |
+| Rotação gratuita da semana + versão da Data Dragon | Riot API (`champion-rotations`) + Data Dragon | Periodicamente, via `GET /api/sync` (cron diário na Vercel) | Sim, só no momento do sync |
+| Lore, título, habilidades, skins, playstyle (página do campeão) | Data Dragon + Community Dragon | A cada visita à página do campeão, com `revalidate: 86400` (cache de 1 dia do Next) | Não |
+| Perfil, maestria e partidas do invocador | Riot API (`account-v1`, `summoner-v4`, `champion-mastery-v4`, `match-v5`) | Ao vivo, a cada busca (`GET /api/summoner`) | Sim, sempre |
 
 ### Rotas da API interna (`app/api/`)
 
@@ -59,15 +61,15 @@ O app é desenhado pra **nunca depender da Riot API em tempo real pra navegaçã
 
 Todas as tabelas ficam no schema `public`, com RLS habilitado (só o `service_role`, usado no servidor, lê/escreve).
 
-| Tabela             | Preenchida por         | Papel                                                                                                                                                                                                                |
-| ------------------ | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `champions`        | `scripts/seed.ts`      | Um registro por campeão: `slug`, `name`, `title`, `lore`, `difficulty` (1–3), `riot_id`.                                                                                                                             |
-| `champion_classes` | `scripts/seed.ts`      | Classes do campeão (`assassino`, `guerreiro`, `mago`, `atirador`, `suporte`, `tanque`), FK pra `champions`.                                                                                                          |
-| `abilities`        | `scripts/seed.ts`      | Habilidades (P/Q/W/E/R) com nome, descrição, recarga e custo. _(Hoje não é lida pelo front — as páginas buscam habilidades ao vivo na Data Dragon. Fica gravada pra uso futuro.)_                                    |
-| `tips`             | `scripts/seed-tips.ts` | Dica prática por campeão (coluna `tip`). Tem colunas legadas (`title`, `content`, `type`, `difficulty`, `upvotes`) de uma versão anterior/mais ambiciosa do projeto — não usadas hoje, mantidas por compatibilidade. |
-| `champion_roles`   | `scripts/seed-tips.ts` | Rotas do campeão em ordem (`position` 0 = principal). `role` só aceita: `top`, `jungle`, `mid`, `bot`, `suporte` (check constraint).                                                                                 |
-| `rotations`        | `GET /api/sync`        | Uma única linha (`id = 1`) com a lista de `riot_id` da rotação gratuita atual e `fetched_at`.                                                                                                                        |
-| `app_state`        | `GET /api/sync`        | Chave/valor genérico; hoje só guarda `ddragon_version` (cache da versão mais recente).                                                                                                                               |
+| Tabela | Preenchida por | Papel |
+|---|---|---|
+| `champions` | `scripts/seed.ts` | Um registro por campeão: `slug`, `name`, `title`, `lore`, `difficulty` (1–3), `riot_id`. |
+| `champion_classes` | `scripts/seed.ts` | Classes do campeão (`assassino`, `guerreiro`, `mago`, `atirador`, `suporte`, `tanque`), FK pra `champions`. |
+| `abilities` | `scripts/seed.ts` | Habilidades (P/Q/W/E/R) com nome, descrição, recarga e custo. *(Hoje não é lida pelo front — as páginas buscam habilidades ao vivo na Data Dragon. Fica gravada pra uso futuro.)* |
+| `tips` | `scripts/seed-tips.ts` | Dica prática por campeão (coluna `tip`). Tem colunas legadas (`title`, `content`, `type`, `difficulty`, `upvotes`) de uma versão anterior/mais ambiciosa do projeto — não usadas hoje, mantidas por compatibilidade. |
+| `champion_roles` | `scripts/seed-tips.ts` | Rotas do campeão em ordem (`position` 0 = principal). `role` só aceita: `top`, `jungle`, `mid`, `bot`, `suporte` (check constraint). |
+| `rotations` | `GET /api/sync` | Uma única linha (`id = 1`) com a lista de `riot_id` da rotação gratuita atual e `fetched_at`. |
+| `app_state` | `GET /api/sync` | Chave/valor genérico; hoje só guarda `ddragon_version` (cache da versão mais recente). |
 
 ### Scripts de seed
 
