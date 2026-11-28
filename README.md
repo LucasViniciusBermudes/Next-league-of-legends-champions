@@ -1,129 +1,267 @@
 # LoL Champions
 
-🔗 **Demo:** [next-league-of-legends-champions.vercel.app](https://next-league-of-legends-champions.vercel.app/)
+A League of Legends champion explorer built to provide detailed champion information, weekly free rotations, and real-time summoner lookups.
 
-Galeria de campeões de League of Legends com busca de invocador, feita em [Next.js](https://nextjs.org) (App Router) + [Supabase](https://supabase.com), usando a [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) e a [Riot Games API](https://developer.riotgames.com/) como fonte de dados.
+The application combines Riot Games APIs, Data Dragon, Community Dragon, and Supabase to deliver champion data, gameplay information, and summoner statistics through a responsive interface.
 
-## O que o app faz
+**[Live Demo](https://next-league-of-legends-champions.vercel.app/)** · **[GitHub Repository](https://github.com/LucasViniciusBermudes/Next-league-of-legends-champions)**
 
-- **Grade com todos os campeões**, com busca por nome e filtro por classe (Assassino, Mago, etc — multi-seleção) e por dificuldade.
-- **Rotação gratuita da semana**, no topo da home, com aviso de quando foi atualizada por último.
-- **Página de detalhe de cada campeão**: lore completa, atributos de playstyle, habilidades (com vídeo de preview ao clicar), carrossel de skins com chromas.
-- **Dica prática e rotas** por campeão — conteúdo próprio (não vem da Riot), editável em [`scripts/tips.md`](./scripts/tips.md).
-- **Busca de invocador** por Riot ID (`Nome#TAG`): ícone, nível, maior maestria e últimas 3 partidas. Dá pra "fixar" um invocador no cabeçalho — enquanto fixado, novas buscas abrem como consulta pontual num modal, sem substituir o fixo.
+## Features
 
-## Stack
+### Champion Explorer
+- Browse the complete League of Legends champion collection.
+- Search champions by name.
+- Filter champions by one or multiple classes.
+- Filter champions by difficulty.
+- View the weekly free champion rotation.
 
-- Next.js 16 (App Router, Turbopack) + React 19 + TypeScript
-- Tailwind CSS 4
-- Supabase (Postgres + client JS, com `service_role` no servidor)
-- Riot Games API + Data Dragon + Community Dragon (sem lib própria, só `fetch`)
+### Champion Details
+- Dedicated page for each champion.
+- Full champion lore and gameplay information.
+- Champion attributes and playstyle details.
+- Abilities with video previews.
+- Skin carousel with chroma information.
+- Champion-specific gameplay tips and recommended roles.
 
-## Rodando localmente
+### Summoner Search
+- Search players using their Riot ID (`GameName#TAG`).
+- View summoner profile information and level.
+- Check highest champion mastery.
+- Display the player's three most recent matches.
+- Pin a summoner to the header for quick access.
+- Perform additional searches without replacing the pinned summoner.
+
+### Data Management and Performance
+- Supabase integration for persistent champion data.
+- Automated synchronization of weekly champion rotations.
+- Daily Data Dragon version synchronization.
+- Server-side API requests to protect sensitive credentials.
+- Data caching and revalidation to reduce unnecessary API requests.
+- Local storage caching for summoner search results.
+
+## Tech Stack
+
+| Technology | Purpose |
+|---|---|
+| Next.js 16 | Full-stack React framework and App Router |
+| React 19 | User interface |
+| TypeScript | Static typing |
+| Tailwind CSS 4 | Styling and responsive layouts |
+| Supabase | PostgreSQL database and data persistence |
+| Riot Games API | Summoner profiles, mastery, matches, and champion rotation |
+| Data Dragon | Champion data, abilities, and assets |
+| Community Dragon | Additional champion and skin information |
+| Vercel | Deployment, hosting, and scheduled synchronization |
+
+## Architecture
+
+One of the main architectural decisions in this project is separating preloaded champion data from real-time summoner requests.
+
+The application does not depend on the Riot Games API for regular browsing. Champion information is stored in Supabase and retrieved by the application, while summoner searches are performed in real time.
+
+### Data Sources
+
+| Data | Source | Update Strategy |
+|---|---|---|
+| Champion list, classes, and abilities | Data Dragon | Manually seeded when a new champion patch is available |
+| Champion tips and recommended roles | Custom content | Managed through local Markdown files |
+| Weekly free champion rotation | Riot Games API | Daily synchronization through a Vercel Cron Job |
+| Data Dragon version | Data Dragon | Updated during scheduled synchronization |
+| Champion lore, abilities, skins, and playstyle | Data Dragon / Community Dragon | Retrieved on champion page requests, with 24-hour revalidation |
+| Summoner profiles, mastery, and matches | Riot Games API | Retrieved on demand |
+
+### Internal API Routes
+
+The application includes two main API endpoints:
+
+**`GET /api/summoner?riotId=GameName%23TAG`**
+
+Retrieves summoner information in real time:
+
+1. Resolves the Riot ID into a PUUID.
+2. Fetches the summoner profile.
+3. Retrieves the highest champion mastery.
+4. Fetches the three most recent matches.
+5. Resolves champion IDs into champion names using Data Dragon.
+
+Independent requests are executed in parallel to improve response time. Search results are cached in the browser's local storage.
+
+**`GET /api/sync`**
+
+Synchronizes the weekly free champion rotation and the latest Data Dragon version with Supabase.
+
+The endpoint compares incoming data with existing records and only updates the database when changes are detected, avoiding unnecessary database writes.
+
+This endpoint is scheduled to run daily through Vercel Cron Jobs.
+
+## Database Structure
+
+The application uses Supabase with PostgreSQL. All tables are stored in the `public` schema, with Row Level Security (RLS) enabled.
+
+| Table | Responsibility |
+|---|---|
+| `champions` | Champion information, lore, difficulty, and Riot IDs |
+| `champion_classes` | Champion class associations |
+| `abilities` | Champion abilities, descriptions, cooldowns, and costs |
+| `tips` | Custom gameplay tips for each champion |
+| `champion_roles` | Recommended positions for each champion |
+| `rotations` | Current weekly free champion rotation |
+| `app_state` | Application-level data, including the latest Data Dragon version |
+
+### Seed Scripts
+
+The project includes scripts to populate and maintain the database.
+
+**Champion data:**
 
 ```bash
-npm install
-npm run dev
+npx tsx --env-file=.env.local scripts/seed.ts
 ```
 
-Abre [http://localhost:3000](http://localhost:3000).
+Populates the `champions`, `champion_classes`, and `abilities` tables.
 
-### Variáveis de ambiente (`.env.local`)
+This script is not idempotent. Run it only when the tables are empty or after clearing their existing records.
 
-| Variável | Obrigatória | Descrição |
-|---|---|---|
-| `SUPABASE_URL` | sim | URL do projeto Supabase |
-| `SUPABASE_SERVICE_ROLE_KEY` | sim | Chave `service_role` — usada só no servidor, nunca exposta ao navegador. Ignora RLS. |
-| `RIOT_API_KEY` | sim | Chave da [Riot Developer Portal](https://developer.riotgames.com/). Chave de desenvolvimento expira em 24h; para produção sem manutenção manual, vale pedir uma **Personal API Key**. |
-| `RIOT_PLATFORM` | não (default `br1`) | Plataforma da Riot (`br1`, `na1`, `euw1`, etc). |
-| `CRON_SECRET` | não | Protege a rota `/api/sync` contra chamadas externas. Em produção na Vercel, ela mesma injeta esse header ao disparar o cron — só precisa criar a variável, sem código extra. |
-
-> **Nenhuma dessas variáveis chega ao navegador de quem visita o site.** Todas são lidas só em Server Components (`page.tsx`) e nas rotas de API (`app/api/*`), que rodam no servidor da Vercel — nunca em componentes `'use client'`. O projeto também não usa nenhuma variável com o prefixo `NEXT_PUBLIC_` (essas sim ficariam embutidas no JS enviado ao navegador). Por isso: quem visita o site em produção não precisa de nenhum `.env` próprio — as variáveis configuradas uma vez no dashboard da Vercel bastam pra todo mundo.
-
-## De onde vêm os dados (e quando cada API é chamada)
-
-O app é desenhado pra **nunca depender da Riot API em tempo real pra navegação comum** — só a busca de invocador é ao vivo. Todo o resto é populado no Supabase de antemão e a home/página de campeão só leem o banco.
-
-| Dado | Fonte | Quando é buscado | Precisa de key? |
-|---|---|---|---|
-| Lista de campeões, classes, habilidades | Data Dragon | Uma vez, via `scripts/seed.ts` (rodar manualmente a cada patch novo de campeão) | Não |
-| Dica prática + rotas | `scripts/tips.md` (conteúdo próprio) | Uma vez por edição, via `scripts/seed-tips.ts` | Não |
-| Rotação gratuita da semana + versão da Data Dragon | Riot API (`champion-rotations`) + Data Dragon | Periodicamente, via `GET /api/sync` (cron diário na Vercel) | Sim, só no momento do sync |
-| Lore, título, habilidades, skins, playstyle (página do campeão) | Data Dragon + Community Dragon | A cada visita à página do campeão, com `revalidate: 86400` (cache de 1 dia do Next) | Não |
-| Perfil, maestria e partidas do invocador | Riot API (`account-v1`, `summoner-v4`, `champion-mastery-v4`, `match-v5`) | Ao vivo, a cada busca (`GET /api/summoner`) | Sim, sempre |
-
-### Rotas da API interna (`app/api/`)
-
-- **`GET /api/summoner?riotId=Nome%23TAG`** — busca um invocador ao vivo na Riot: Riot ID → PUUID (`account-v1`) → perfil (`summoner-v4`) + maior maestria (`champion-mastery-v4`) + últimas 3 partidas (`match-v5`), tudo em paralelo. Traduz os `championId` numéricos da Riot pro nome/riot_id via Data Dragon. O resultado é cacheado no `localStorage` do navegador (não no servidor).
-- **`GET /api/sync`** — sincroniza a rotação gratuita e a versão da Data Dragon pro Supabase. Compara com o que já está salvo e só grava se houver diferença de verdade (evita escrita à toa em toda execução do cron). Agendada em [`vercel.json`](./vercel.json) pra rodar 1x por dia.
-
-## Banco de dados (Supabase / Postgres)
-
-Todas as tabelas ficam no schema `public`, com RLS habilitado (só o `service_role`, usado no servidor, lê/escreve).
-
-| Tabela | Preenchida por | Papel |
-|---|---|---|
-| `champions` | `scripts/seed.ts` | Um registro por campeão: `slug`, `name`, `title`, `lore`, `difficulty` (1–3), `riot_id`. |
-| `champion_classes` | `scripts/seed.ts` | Classes do campeão (`assassino`, `guerreiro`, `mago`, `atirador`, `suporte`, `tanque`), FK pra `champions`. |
-| `abilities` | `scripts/seed.ts` | Habilidades (P/Q/W/E/R) com nome, descrição, recarga e custo. *(Hoje não é lida pelo front — as páginas buscam habilidades ao vivo na Data Dragon. Fica gravada pra uso futuro.)* |
-| `tips` | `scripts/seed-tips.ts` | Dica prática por campeão (coluna `tip`). Tem colunas legadas (`title`, `content`, `type`, `difficulty`, `upvotes`) de uma versão anterior/mais ambiciosa do projeto — não usadas hoje, mantidas por compatibilidade. |
-| `champion_roles` | `scripts/seed-tips.ts` | Rotas do campeão em ordem (`position` 0 = principal). `role` só aceita: `top`, `jungle`, `mid`, `bot`, `suporte` (check constraint). |
-| `rotations` | `GET /api/sync` | Uma única linha (`id = 1`) com a lista de `riot_id` da rotação gratuita atual e `fetched_at`. |
-| `app_state` | `GET /api/sync` | Chave/valor genérico; hoje só guarda `ddragon_version` (cache da versão mais recente). |
-
-### Scripts de seed
+**Champion tips and recommended roles:**
 
 ```bash
-# Popula champions, champion_classes e abilities do zero (não é idempotente —
-# roda de novo só se as tabelas estiverem vazias, ou limpe antes)
-npx tsx --env-file=.env.local scripts/seed.ts
-
-# Popula/atualiza tips e champion_roles a partir de scripts/tips.md
-# (idempotente — pode rodar de novo sempre que editar o .md)
 npx tsx --env-file=.env.local scripts/seed-tips.ts
 ```
 
-Pré-requisito do `seed-tips.ts` (rodar uma vez no SQL Editor do Supabase, se as colunas ainda não existirem):
+Imports and updates gameplay tips and recommended roles using `scripts/tips.md`.
+
+This script is idempotent and can be executed again whenever the Markdown content changes.
+
+Before running the tips script for the first time, make sure the following columns exist in Supabase:
 
 ```sql
-alter table tips add column if not exists tip text;
-alter table champion_roles add column if not exists position smallint not null default 0;
+ALTER TABLE tips
+ADD COLUMN IF NOT EXISTS tip TEXT;
+
+ALTER TABLE champion_roles
+ADD COLUMN IF NOT EXISTS position SMALLINT NOT NULL DEFAULT 0;
 ```
 
-## Deploy
+## Getting Started
 
-O projeto está configurado pra Vercel:
+### Prerequisites
 
-1. Suba o repositório pro GitHub (`git push`).
-2. Na Vercel, **Add New → Project** e selecione o repositório — ela detecta Next.js automaticamente, sem configuração extra de build.
-3. Antes de deployar, configure as variáveis de ambiente da tabela acima em **Settings → Environment Variables**.
-4. Deploy. `vercel.json` já agenda `GET /api/sync` pra rodar 1x por dia (09:00 UTC) — confirme em **Settings → Cron Jobs** que apareceu depois do primeiro deploy.
-5. Rode `/api/sync` manualmente uma vez logo após o primeiro deploy (ex: `https://seu-projeto.vercel.app/api/sync`) — a rotação gratuita começa vazia até a primeira sincronização.
+- Node.js
+- npm
+- A Supabase project
+- A Riot Games Developer account and API key
 
-A partir daí, todo `git push` na branch principal redeploya automaticamente.
+### 1. Clone the repository
 
-## Estrutura de pastas
+```bash
+git clone https://github.com/LucasViniciusBermudes/Next-league-of-legends-champions.git
 
+cd Next-league-of-legends-champions
+
+npm install
 ```
-app/
-  page.tsx              # home — lê tudo do Supabase, nunca fala com a Riot
-  layout.tsx            # layout raiz (fontes, Header fixo)
-  ChampionGrid.tsx       # grade + busca/filtros de todos os campeões
-  ChampionModal.tsx      # modal de detalhe rápido (grade e rotação)
-  RotationRow.tsx        # tira da rotação gratuita
-  Header.tsx             # busca de invocador + invocador fixo
-  SummonerModal.tsx       # modal de perfil do invocador
-  summoner.ts            # tipos + helpers compartilhados (cache, URLs de imagem)
-  api/
-    summoner/route.ts    # busca ao vivo na Riot
-    sync/route.ts        # sincroniza rotação + versão pro Supabase
-  champion/[slug]/
-    page.tsx             # página de detalhe do campeão
-    AbilitiesList.tsx
-    SkinCarousel.tsx
-    splash-position.ts   # ajuste fino de enquadramento do splash
-scripts/
-  seed.ts                # popula champions/classes/abilities
-  seed-tips.ts            # popula tips/roles a partir de tips.md
-  tips.md                 # conteúdo editável das dicas
+
+### 2. Configure environment variables
+
+Create a `.env.local` file in the project root:
+
+```env
+SUPABASE_URL=https://your-project.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
+RIOT_API_KEY=your-riot-api-key
+
+# Optional
+RIOT_PLATFORM=br1
+CRON_SECRET=your-cron-secret
 ```
+
+| Variable | Required | Description |
+|---|---|---|
+| `SUPABASE_URL` | Yes | Supabase project URL |
+| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-side Supabase service role key |
+| `RIOT_API_KEY` | Yes | Riot Games API key |
+| `RIOT_PLATFORM` | No | Riot platform identifier. Defaults to `br1` |
+| `CRON_SECRET` | No | Secret used to protect the synchronization endpoint |
+
+**Important:** The Supabase service role key and Riot API key must remain server-side. Never expose them through client-side code or commit your `.env.local` file to GitHub.
+
+The application does not require `NEXT_PUBLIC_` environment variables for these credentials.
+
+### 3. Set up the database
+
+Configure the Supabase database with the tables described in the Database Structure section.
+
+After configuring the database and environment variables, run the seed scripts to populate the champion information and custom gameplay content.
+
+### 4. Start the development server
+
+```bash
+npm run dev
+```
+
+Open the application at:
+
+```text
+http://localhost:3000
+```
+
+## Deployment
+
+The project is configured for deployment on Vercel.
+
+1. Import the GitHub repository into Vercel.
+2. Configure the environment variables under **Settings → Environment Variables**.
+3. Deploy the application using the default Next.js build configuration.
+4. Confirm that the scheduled Cron Job is configured after the first deployment.
+
+The `vercel.json` file schedules the `/api/sync` endpoint to run once a day at 09:00 UTC.
+
+After the first deployment, trigger the synchronization endpoint once to populate the initial champion rotation and Data Dragon version:
+
+```text
+https://your-project.vercel.app/api/sync
+```
+
+The `CRON_SECRET` environment variable should be configured to protect the synchronization endpoint.
+
+Subsequent pushes to the main branch automatically trigger new deployments through Vercel.
+
+## Project Structure
+
+```text
+Next-league-of-legends-champions/
+├── app/
+│   ├── api/
+│   │   ├── summoner/
+│   │   │   └── route.ts
+│   │   └── sync/
+│   │       └── route.ts
+│   ├── champion/
+│   │   └── [slug]/
+│   │       ├── page.tsx
+│   │       ├── AbilitiesList.tsx
+│   │       ├── SkinCarousel.tsx
+│   │       └── splash-position.ts
+│   ├── page.tsx
+│   ├── layout.tsx
+│   ├── ChampionGrid.tsx
+│   ├── ChampionModal.tsx
+│   ├── RotationRow.tsx
+│   ├── Header.tsx
+│   ├── SummonerModal.tsx
+│   └── summoner.ts
+├── public/
+├── scripts/
+│   ├── seed.ts
+│   ├── seed-tips.ts
+│   └── tips.md
+├── next.config.ts
+├── vercel.json
+└── package.json
+```
+
+## About
+
+This project was developed as a practical exploration of full-stack development, API integration, database management, and server-side architecture using the Next.js ecosystem.
+
+It combines external game data with custom content and persistent storage to create a more complete League of Legends companion experience.
